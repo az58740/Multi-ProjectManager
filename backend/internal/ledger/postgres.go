@@ -135,7 +135,7 @@ func (s *PostgresStore) UpdateAccount(ctx context.Context, pid, id string, in Ac
 	return a, err
 }
 func (s *PostgresStore) ListEntries(ctx context.Context, pid string) ([]JournalEntry, error) {
-	rows, e := s.pool.Query(ctx, `SELECT id,project_id,entry_date::text,description,idempotency_key,COALESCE(created_by,''),created_at FROM ledger_journal_entries WHERE project_id=$1 ORDER BY entry_date DESC,id DESC`, pid)
+	rows, e := s.pool.Query(ctx, `SELECT id,project_id,COALESCE(company_id,''),entry_date::text,description,idempotency_key,COALESCE(created_by,''),created_at FROM ledger_journal_entries WHERE project_id=$1 ORDER BY entry_date DESC,id DESC`, pid)
 	if e != nil {
 		return nil, e
 	}
@@ -143,7 +143,7 @@ func (s *PostgresStore) ListEntries(ctx context.Context, pid string) ([]JournalE
 	out := []JournalEntry{}
 	for rows.Next() {
 		var x JournalEntry
-		if e = rows.Scan(&x.ID, &x.ProjectID, &x.EntryDate, &x.Description, &x.IdempotencyKey, &x.CreatedBy, &x.CreatedAt); e != nil {
+		if e = rows.Scan(&x.ID, &x.ProjectID, &x.CompanyID, &x.EntryDate, &x.Description, &x.IdempotencyKey, &x.CreatedBy, &x.CreatedAt); e != nil {
 			return nil, e
 		}
 		x.Lines, e = loadLines(ctx, s.pool, x.ID)
@@ -183,7 +183,7 @@ func (s *PostgresStore) CreateEntry(ctx context.Context, pid, actor string, in E
 	}
 	defer tx.Rollback(ctx)
 	var existing JournalEntry
-	e = tx.QueryRow(ctx, `SELECT id,project_id,entry_date::text,description,idempotency_key,COALESCE(created_by,''),created_at FROM ledger_journal_entries WHERE project_id=$1 AND idempotency_key=$2`, pid, in.IdempotencyKey).Scan(&existing.ID, &existing.ProjectID, &existing.EntryDate, &existing.Description, &existing.IdempotencyKey, &existing.CreatedBy, &existing.CreatedAt)
+	e = tx.QueryRow(ctx, `SELECT id,project_id,COALESCE(company_id,''),entry_date::text,description,idempotency_key,COALESCE(created_by,''),created_at FROM ledger_journal_entries WHERE project_id=$1 AND idempotency_key=$2`, pid, in.IdempotencyKey).Scan(&existing.ID, &existing.ProjectID, &existing.CompanyID, &existing.EntryDate, &existing.Description, &existing.IdempotencyKey, &existing.CreatedBy, &existing.CreatedAt)
 	if e == nil {
 		existing.Lines, e = loadLines(ctx, tx, existing.ID)
 		if e != nil {
@@ -194,17 +194,21 @@ func (s *PostgresStore) CreateEntry(ctx context.Context, pid, actor string, in E
 	if !errors.Is(e, pgx.ErrNoRows) {
 		return JournalEntry{}, e
 	}
+	var companyID string
+	if e = tx.QueryRow(ctx, `SELECT COALESCE(company_id, '') FROM projects WHERE id=$1`, pid).Scan(&companyID); e != nil {
+		return JournalEntry{}, e
+	}
 	for _, l := range in.Lines {
-		var ok bool
-		if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM ledger_accounts WHERE id=$1 AND is_active AND (scope='shared' OR (scope='project' AND project_id=$2)))`, l.AccountID, pid).Scan(&ok); e != nil {
+			var ok bool
+			if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM ledger_accounts a WHERE a.id=$1 AND a.is_active AND (a.scope='shared' OR (a.scope='project' AND a.project_id=$2)) AND (a.company_id IS NULL OR a.company_id=NULLIF($3,'')))`, l.AccountID, pid, companyID).Scan(&ok); e != nil {
 			return JournalEntry{}, e
 		}
 		if !ok {
 			return JournalEntry{}, ErrAccountNotFound
 		}
 	}
-	entry := JournalEntry{ID: newID("je_"), ProjectID: pid, EntryDate: in.EntryDate, Description: in.Description, IdempotencyKey: in.IdempotencyKey, CreatedBy: actor, CreatedAt: time.Now().UTC(), Lines: make([]JournalLine, len(in.Lines))}
-	e = tx.QueryRow(ctx, `INSERT INTO ledger_journal_entries(id,project_id,entry_date,description,idempotency_key,created_by) VALUES($1,$2,$3,$4,$5,NULLIF($6,'')) RETURNING created_at`, entry.ID, pid, in.EntryDate, in.Description, in.IdempotencyKey, actor).Scan(&entry.CreatedAt)
+	entry := JournalEntry{ID: newID("je_"), ProjectID: pid, CompanyID: companyID, EntryDate: in.EntryDate, Description: in.Description, IdempotencyKey: in.IdempotencyKey, CreatedBy: actor, CreatedAt: time.Now().UTC(), Lines: make([]JournalLine, len(in.Lines))}
+	e = tx.QueryRow(ctx, `INSERT INTO ledger_journal_entries(id,project_id,company_id,entry_date,description,idempotency_key,created_by) VALUES($1,$2,NULLIF($3,''),$4,$5,$6,NULLIF($7,'')) RETURNING created_at`, entry.ID, pid, companyID, in.EntryDate, in.Description, in.IdempotencyKey, actor).Scan(&entry.CreatedAt)
 	if e != nil {
 		return JournalEntry{}, e
 	}
@@ -220,7 +224,7 @@ func (s *PostgresStore) CreateEntry(ctx context.Context, pid, actor string, in E
 			// Another request won the unique-key race. Return its committed entry
 			// so a network retry remains idempotent instead of leaking a conflict.
 			var winner JournalEntry
-			winnerErr := s.pool.QueryRow(ctx, `SELECT id,project_id,entry_date::text,description,idempotency_key,COALESCE(created_by,''),created_at FROM ledger_journal_entries WHERE project_id=$1 AND idempotency_key=$2`, pid, in.IdempotencyKey).Scan(&winner.ID, &winner.ProjectID, &winner.EntryDate, &winner.Description, &winner.IdempotencyKey, &winner.CreatedBy, &winner.CreatedAt)
+			winnerErr := s.pool.QueryRow(ctx, `SELECT id,project_id,COALESCE(company_id,''),entry_date::text,description,idempotency_key,COALESCE(created_by,''),created_at FROM ledger_journal_entries WHERE project_id=$1 AND idempotency_key=$2`, pid, in.IdempotencyKey).Scan(&winner.ID, &winner.ProjectID, &winner.CompanyID, &winner.EntryDate, &winner.Description, &winner.IdempotencyKey, &winner.CreatedBy, &winner.CreatedAt)
 			if winnerErr != nil {
 				return JournalEntry{}, winnerErr
 			}

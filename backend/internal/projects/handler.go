@@ -98,6 +98,7 @@ func decodeInput(w http.ResponseWriter, r *http.Request) (CreateInput, bool) {
 		writeError(w, http.StatusBadRequest, "بدنهٔ درخواست معتبر نیست.")
 		return CreateInput{}, false
 	}
+	input.CompanyID = strings.TrimSpace(input.CompanyID)
 	input.Name = strings.TrimSpace(input.Name)
 	input.Type = strings.TrimSpace(input.Type)
 	input.Location = strings.TrimSpace(input.Location)

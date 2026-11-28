@@ -112,6 +112,7 @@ type JournalLine struct {
 }
 type JournalEntry struct {
 	ID, ProjectID, EntryDate, Description, IdempotencyKey string
+	CompanyID                                             string        `json:"companyId,omitempty"`
 	CreatedBy                                             string        `json:"createdBy,omitempty"`
 	CreatedAt                                             time.Time     `json:"createdAt"`
 	Lines                                                 []JournalLine `json:"lines"`

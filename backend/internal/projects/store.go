@@ -12,6 +12,7 @@ var ErrNotFound = errors.New("project not found")
 
 type Project struct {
 	ID                   string    `json:"id"`
+	CompanyID            string    `json:"companyId,omitempty"`
 	Code                 string    `json:"code"`
 	Name                 string    `json:"name"`
 	Type                 string    `json:"type"`
@@ -30,6 +31,7 @@ type Project struct {
 }
 
 type CreateInput struct {
+	CompanyID            string `json:"companyId"`
 	Name                 string `json:"name"`
 	Type                 string `json:"type"`
 	Location             string `json:"location"`
@@ -113,8 +115,11 @@ func (s *MemoryStore) Update(_ context.Context, id string, in CreateInput) (Proj
 	defer s.mu.Unlock()
 	for i, existing := range s.projects {
 		if existing.ID == id {
-			updated := projectFromInput(in)
-			updated.ID = existing.ID
+				updated := projectFromInput(in)
+				if updated.CompanyID == "" {
+					updated.CompanyID = existing.CompanyID
+				}
+				updated.ID = existing.ID
 			updated.Code = existing.Code
 			updated.CreatedAt = existing.CreatedAt
 			updated.UpdatedAt = time.Now().UTC()
@@ -127,6 +132,7 @@ func (s *MemoryStore) Update(_ context.Context, id string, in CreateInput) (Proj
 
 func projectFromInput(in CreateInput) Project {
 	return Project{
+		CompanyID: in.CompanyID,
 		Name: in.Name, Type: in.Type, Location: in.Location, Destination: in.Destination,
 		Manager: in.Manager, Accountant: in.Accountant, Status: in.Status,
 		StartDate: in.StartDate, EndDate: in.EndDate, Description: in.Description,

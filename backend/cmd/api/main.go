@@ -16,6 +16,7 @@ import (
 	"github.com/az58740/multi-project-manager/backend/internal/assistant"
 	"github.com/az58740/multi-project-manager/backend/internal/auth"
 	"github.com/az58740/multi-project-manager/backend/internal/export"
+	"github.com/az58740/multi-project-manager/backend/internal/holding"
 	"github.com/az58740/multi-project-manager/backend/internal/ledger"
 	"github.com/az58740/multi-project-manager/backend/internal/personal"
 	"github.com/az58740/multi-project-manager/backend/internal/projects"
@@ -33,6 +34,7 @@ func run() error {
 	databaseURL := strings.TrimSpace(os.Getenv("DATABASE_URL"))
 	production := strings.EqualFold(strings.TrimSpace(os.Getenv("APP_ENV")), "production") || os.Getenv("VERCEL") == "1"
 	var projectStore projects.Store
+	var holdingStore holding.Store
 	var exportStore export.Store
 	var authStore auth.Store
 	var ledgerStore ledger.Store
@@ -47,6 +49,12 @@ func run() error {
 		}
 		defer ps.Close()
 		projectStore = ps
+		hs, err := holding.NewPostgresStore(ctx, databaseURL)
+		if err != nil {
+			return fmt.Errorf("holding database initialization failed: %w", err)
+		}
+		defer hs.Close()
+		holdingStore = hs
 		es, err := export.NewPostgresStore(ctx, databaseURL)
 		if err != nil {
 			return fmt.Errorf("export database initialization failed: %w", err)
@@ -84,6 +92,7 @@ func run() error {
 		log.Print("DEMO MODE: project and export data, users and sessions are temporary and stored in process memory")
 		dataMode = "demo"
 		projectStore = projects.NewMemoryStore(projects.DemoProjects())
+		holdingStore = holding.NewMemoryStore()
 		exportStore = export.NewMemoryStore(projectStore)
 		authStore = auth.NewMemoryStore()
 		ledgerStore = ledger.NewMemoryStore()
@@ -138,12 +147,14 @@ func run() error {
 	localAuth.Register(mux)
 	projectMux := http.NewServeMux()
 	projects.NewHandler(projectStore, dataMode).Register(projectMux)
+	holding.NewHandler(holdingStore).Register(projectMux)
 	export.NewHandler(projectStore, exportStore).Register(projectMux)
 	ledger.NewHandler(projectStore, ledgerStore).Register(projectMux)
 	personal.NewHandler(projectStore, personalStore).Register(projectMux)
 	projectAccess := localAuth.RequireSameOrigin(localAuth.RequireSession(projectMux))
-	mux.Handle("/api/v1/projects", projectAccess)
-	mux.Handle("/api/v1/projects/", projectAccess)
+		mux.Handle("/api/v1/projects", projectAccess)
+		mux.Handle("/api/v1/projects/", projectAccess)
+		mux.Handle("/api/v1/companies", projectAccess)
 	assistantMux := http.NewServeMux()
 	assistant.NewHandler(assistantPreferences).Register(assistantMux)
 	mux.Handle("/api/v1/assistant/", localAuth.RequireSession(localAuth.RequireSameOrigin(assistantMux)))
