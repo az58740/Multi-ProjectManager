@@ -115,12 +115,12 @@ func (s *PostgresStore) Close() {
 	s.pool.Close()
 }
 
-const projectColumns = `id, code, name, type, location, destination, manager, accountant, status, start_date, end_date, description, default_cost_currency, default_sales_currency, created_at, updated_at`
+const projectColumns = `id, code, COALESCE(company_id, ''), name, type, location, destination, manager, accountant, status, start_date, end_date, description, default_cost_currency, default_sales_currency, created_at, updated_at`
 
 func scanProject(row interface{ Scan(...any) error }) (Project, error) {
 	var item Project
 	err := row.Scan(
-		&item.ID, &item.Code, &item.Name, &item.Type, &item.Location, &item.Destination,
+		&item.ID, &item.Code, &item.CompanyID, &item.Name, &item.Type, &item.Location, &item.Destination,
 		&item.Manager, &item.Accountant, &item.Status, &item.StartDate, &item.EndDate,
 		&item.Description, &item.DefaultCostCurrency, &item.DefaultSalesCurrency,
 		&item.CreatedAt, &item.UpdatedAt,
@@ -150,20 +150,20 @@ func (s *PostgresStore) Create(ctx context.Context, in CreateInput) (Project, er
 	var item Project
 	err := s.pool.QueryRow(ctx, `
 		INSERT INTO projects (
-			id, code, name, type, location, destination, manager, accountant, status,
+			id, code, company_id, name, type, location, destination, manager, accountant, status,
 			start_date, end_date, description, default_cost_currency, default_sales_currency,
 			created_at, updated_at
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)
+		) VALUES ($1, $2, NULLIF($3, ''), $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $16)
 		RETURNING `+projectColumns,
-		newID(), newProjectCode(time.Now().UTC()), in.Name, in.Type, in.Location, in.Destination,
+		newID(), newProjectCode(time.Now().UTC()), in.CompanyID, in.Name, in.Type, in.Location, in.Destination,
 		in.Manager, in.Accountant, in.Status, in.StartDate, in.EndDate, in.Description,
 		in.DefaultCostCurrency, in.DefaultSalesCurrency, time.Now().UTC(),
-	).Scan(
-		&item.ID, &item.Code, &item.Name, &item.Type, &item.Location, &item.Destination,
-		&item.Manager, &item.Accountant, &item.Status, &item.StartDate, &item.EndDate,
-		&item.Description, &item.DefaultCostCurrency, &item.DefaultSalesCurrency,
-		&item.CreatedAt, &item.UpdatedAt,
-	)
+		).Scan(
+			&item.ID, &item.Code, &item.CompanyID, &item.Name, &item.Type, &item.Location, &item.Destination,
+			&item.Manager, &item.Accountant, &item.Status, &item.StartDate, &item.EndDate,
+			&item.Description, &item.DefaultCostCurrency, &item.DefaultSalesCurrency,
+			&item.CreatedAt, &item.UpdatedAt,
+		)
 	if err != nil {
 		return Project{}, err
 	}
@@ -195,13 +195,13 @@ func (s *PostgresStore) GetByCode(ctx context.Context, code string) (Project, er
 func (s *PostgresStore) Update(ctx context.Context, id string, in CreateInput) (Project, error) {
 	item, err := scanProject(s.pool.QueryRow(ctx, `
 		UPDATE projects SET
-			name = $2, type = $3, location = $4, destination = $5, manager = $6,
-			accountant = $7, status = $8, start_date = $9, end_date = $10,
-			description = $11, default_cost_currency = $12, default_sales_currency = $13,
-			updated_at = $14
+			company_id = COALESCE(NULLIF($2, ''), company_id), name = $3, type = $4, location = $5, destination = $6, manager = $7,
+			accountant = $8, status = $9, start_date = $10, end_date = $11,
+			description = $12, default_cost_currency = $13, default_sales_currency = $14,
+			updated_at = $15
 		WHERE id = $1
 		RETURNING `+projectColumns,
-		id, in.Name, in.Type, in.Location, in.Destination, in.Manager, in.Accountant,
+		id, in.CompanyID, in.Name, in.Type, in.Location, in.Destination, in.Manager, in.Accountant,
 		in.Status, in.StartDate, in.EndDate, in.Description, in.DefaultCostCurrency,
 		in.DefaultSalesCurrency, time.Now().UTC(),
 	))
