@@ -229,7 +229,12 @@ func prepareEntry(in EntryInput) (EntryInput, error) {
 		fd, fr, fdok := decimal(line.FunctionalDebit, false)
 		fc, fcR, fcok := decimal(line.FunctionalCredit, false)
 		rate, _, rok := decimal(line.ExchangeRate, true)
-		if in.Lines[i].AccountID == "" || !currency(in.Lines[i].Currency) || !dok || !cok || !fdok || !fcok || !rok || (dr.Sign() > 0) == (cr.Sign() > 0) || (fr.Sign() > 0) == (fcR.Sign() > 0) {
+		if in.Lines[i].AccountID == "" || !currency(in.Lines[i].Currency) || !dok || !cok || !fdok || !fcok || !rok {
+			return EntryInput{}, ErrInvalidInput
+		}
+		debitSide := dr.Sign() > 0 && fr.Sign() > 0 && fcR.Sign() == 0
+		creditSide := cr.Sign() > 0 && fcR.Sign() > 0 && fr.Sign() == 0
+		if (dr.Sign() > 0) == (cr.Sign() > 0) || (fr.Sign() > 0) == (fcR.Sign() > 0) || !(debitSide || creditSide) {
 			return EntryInput{}, ErrInvalidInput
 		}
 		in.Lines[i].DebitAmount, in.Lines[i].CreditAmount, in.Lines[i].FunctionalDebit, in.Lines[i].FunctionalCredit, in.Lines[i].ExchangeRate = da, ca, fd, fc, rate
