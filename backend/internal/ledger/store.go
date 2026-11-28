@@ -38,6 +38,7 @@ type Account struct {
 	Scope          string    `json:"scope"`
 	SharedScope    string    `json:"sharedScope"`
 	ProjectID      string    `json:"projectId"`
+	CompanyID      string    `json:"companyId,omitempty"`
 	Code           string    `json:"code"`
 	Name           string    `json:"name"`
 	AccountNumber  string    `json:"accountNumber"`
@@ -97,6 +98,7 @@ type EntryInput struct {
 	EntryDate      string      `json:"entryDate"`
 	Description    string      `json:"description"`
 	IdempotencyKey string      `json:"idempotencyKey"`
+	FiscalPeriodID string      `json:"fiscalPeriodId,omitempty"`
 	Lines          []LineInput `json:"lines"`
 }
 type JournalLine struct {
@@ -111,11 +113,16 @@ type JournalLine struct {
 	Memo             string `json:"memo"`
 }
 type JournalEntry struct {
-	ID, ProjectID, EntryDate, Description, IdempotencyKey string
-	CompanyID                                             string        `json:"companyId,omitempty"`
-	CreatedBy                                             string        `json:"createdBy,omitempty"`
-	CreatedAt                                             time.Time     `json:"createdAt"`
-	Lines                                                 []JournalLine `json:"lines"`
+	ID             string        `json:"id"`
+	ProjectID      string        `json:"projectId"`
+	CompanyID      string        `json:"companyId,omitempty"`
+	FiscalPeriodID string        `json:"fiscalPeriodId,omitempty"`
+	EntryDate      string        `json:"entryDate"`
+	Description    string        `json:"description"`
+	IdempotencyKey string        `json:"idempotencyKey"`
+	CreatedBy      string        `json:"createdBy,omitempty"`
+	CreatedAt      time.Time     `json:"createdAt"`
+	Lines          []JournalLine `json:"lines"`
 }
 
 type Store interface {
@@ -215,6 +222,7 @@ func prepareEntry(in EntryInput) (EntryInput, error) {
 	in.EntryDate = strings.TrimSpace(in.EntryDate)
 	in.Description = strings.TrimSpace(in.Description)
 	in.IdempotencyKey = strings.TrimSpace(in.IdempotencyKey)
+	in.FiscalPeriodID = strings.TrimSpace(in.FiscalPeriodID)
 	if _, err := time.Parse("2006-01-02", in.EntryDate); err != nil || in.Description == "" || in.IdempotencyKey == "" || len(in.Lines) < 2 || len(in.Lines) > 100 {
 		return EntryInput{}, ErrInvalidInput
 	}
