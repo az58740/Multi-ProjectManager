@@ -22,6 +22,16 @@ func TestPrepareEntryRequiresFunctionalBalanceWithoutFloat(t *testing.T) {
 	}
 }
 
+func TestPrepareEntryRejectsMismatchedNominalAndFunctionalSides(t *testing.T) {
+	_, err := prepareEntry(EntryInput{EntryDate: "2026-11-20", Description: "test", IdempotencyKey: "side-mismatch", Lines: []LineInput{
+		{AccountID: "a", Currency: "USD", DebitAmount: "10", FunctionalCredit: "10000", ExchangeRate: "1000"},
+		{AccountID: "b", Currency: "USD", CreditAmount: "10", FunctionalDebit: "10000", ExchangeRate: "1000"},
+	}})
+	if err != ErrInvalidInput {
+		t.Fatalf("entry with mismatched debit/credit sides accepted: %v", err)
+	}
+}
+
 func TestMemoryEntryIsIdempotentAndAllowsSharedAccount(t *testing.T) {
 	s := NewMemoryStore()
 	ctx := context.Background()

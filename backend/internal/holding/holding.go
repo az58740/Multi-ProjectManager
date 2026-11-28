@@ -48,6 +48,10 @@ type CompanyInput struct {
 type Store interface {
 	ListCompanies(context.Context) ([]Company, error)
 	CreateCompany(context.Context, CompanyInput) (Company, error)
+	ListCompanyAccounts(context.Context, string) ([]CompanyAccount, error)
+	CreateCompanyAccount(context.Context, string, CompanyAccountInput) (CompanyAccount, error)
+	ListFiscalPeriods(context.Context, string) ([]FiscalPeriod, error)
+	CreateFiscalPeriod(context.Context, string, FiscalPeriodInput) (FiscalPeriod, error)
 }
 
 func prepareInput(in CompanyInput) (CompanyInput, error) {
@@ -120,8 +124,10 @@ func (s *PostgresStore) CreateCompany(ctx context.Context, raw CompanyInput) (Co
 	).Scan(&item.ID, &item.Code, &item.Name, &item.ParentCompanyID, &item.CountryCode, &item.BaseCurrency, &item.FiscalYearStartMonth, &item.IsParent, &item.IsActive, &item.CreatedAt)
 	if err != nil {
 		var state interface{ SQLState() string }
-		if errors.As(err, &state) && state.SQLState() == "23505" { return Company{}, ErrConflict }
-		if errors.Is(err, pgx.ErrNoRows) { return Company{}, ErrNotFound }
+			if errors.As(err, &state) && state.SQLState() == "23505" { return Company{}, ErrConflict }
+			if isAccountingForeignKey(err) { return Company{}, ErrNotFound }
+			if errors.Is(err, pgx.ErrNoRows) { return Company{}, ErrNotFound }
+
 		return Company{}, err
 	}
 	return item, nil
@@ -138,6 +144,8 @@ func newCompanyID() string {
 type MemoryStore struct {
 	mu sync.RWMutex
 	companies []Company
+	accounts []CompanyAccount
+	periods []FiscalPeriod
 }
 
 func NewMemoryStore() *MemoryStore { return &MemoryStore{} }

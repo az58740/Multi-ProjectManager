@@ -155,6 +155,7 @@ func run() error {
 		mux.Handle("/api/v1/projects", projectAccess)
 		mux.Handle("/api/v1/projects/", projectAccess)
 		mux.Handle("/api/v1/companies", projectAccess)
+		mux.Handle("/api/v1/companies/", projectAccess)
 	assistantMux := http.NewServeMux()
 	assistant.NewHandler(assistantPreferences).Register(assistantMux)
 	mux.Handle("/api/v1/assistant/", localAuth.RequireSession(localAuth.RequireSameOrigin(assistantMux)))
